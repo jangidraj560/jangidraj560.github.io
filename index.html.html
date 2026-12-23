@@ -1,0 +1,176 @@
+<!-- ... existing code ... -->
+    <!-- Center: 3 Simple Tabs -->
+    <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+      <button onclick="switchTab('workspace')" data-tab="workspace" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition">
+        Workspace
+      </button>
+      <button onclick="switchTab('files')" data-tab="files" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+        Shared Files
+      </button>
+      <button onclick="switchTab('settings')" data-tab="settings" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+        Server &amp; GitHub
+      </button>
+    </nav>
+
+    <!-- Right: Search Bar & Active User Badge -->
+    <div class="flex items-center gap-2">
+      <div class="relative hidden sm:block">
+        <input id="global-search" type="text" oninput="runGlobalSearch(this.value)" placeholder="Search tasks, files, chat..." class="w-40 lg:w-56 bg-slate-100 border border-slate-200 rounded-xl pl-3 pr-7 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-indigo-500 transition" />
+        <button onclick="clearGlobalSearch()" id="clear-search-btn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs">&times;</button>
+        <div id="search-results-dropdown" class="hidden absolute right-0 mt-1.5 w-72 sm:w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 max-h-80 overflow-y-auto p-2 space-y-1"></div>
+      </div>
+      <button onclick="toggleUser()" title="Click to quickly switch display name" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-xs font-medium text-slate-700 transition">
+        <span id="user-avatar" class="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center">R</span>
+        <span class="hidden sm:inline" id="user-label">Raj</span>
+      </button>
+    </div>
+  </header>
+<!-- ... existing code ... -->
+          <!-- GitHub Live Sync Settings -->
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-slate-900">GitHub Live Sync</h2>
+              <span id="gh-status-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Local / Not Connected</span>
+            </div>
+<!-- ... existing code ... -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button onclick="saveGithubSettings()" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">Save</button>
+              <button onclick="testGithubConnection()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition">Test Connection</button>
+              <button onclick="pullFilesFromGithub()" class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold border border-emerald-200 transition">Pull Files from GitHub</button>
+            </div>
+          </div>
+
+          <!-- Gemini AI Agent Key (For GitHub Pages / Hosted Mode) -->
+          <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-slate-900">Gemini AI Key (@agent)</h2>
+              <span id="gemini-status-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Optional</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Needed when hosted on GitHub Pages. Get a free key from Google AI Studio.</p>
+            <div class="flex items-center gap-2">
+              <input id="gemini-api-key" type="password" placeholder="AIza..." class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 mono text-xs text-slate-800 focus:outline-none focus:border-indigo-500" />
+              <button onclick="saveGeminiKey()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">Save Key</button>
+            </div>
+          </div>
+        </div>
+<!-- ... existing code ... -->
+      github: {
+        owner: 'rajjangid',
+        repo: 'raj-work',
+        branch: 'main',
+        pat: ''
+      },
+      geminiKey: '',
+      tasks: [
+<!-- ... existing code ... -->
+    async function callGeminiAgent(prompt) {
+      const btn = document.getElementById('chat-send-btn');
+      btn.disabled = true;
+      btn.textContent = '...';
+
+      let reply = '';
+      try {
+        const apiKey = state.geminiKey || "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const context = `Tasks: ${state.tasks.map(t => `${t.title} [${t.status}]`).join(', ')}. Files: ${Object.keys(state.files).join(', ')}.`;
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tools: [{ "google_search": {} }],
+            systemInstruction: { parts: [{ text: 'You are the Gemini AI collaborator inside RAJ JANGID Work. Keep responses concise, accurate, and friendly for two teammates working together from different locations.' }] },
+            contents: [{ parts: [{ text: `${prompt}\n\nWorkspace context:\n${context}` }] }]
+          })
+        });
+        const data = await res.json();
+        reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      } catch (_) {}
+
+      if (!reply) {
+        reply = `Quick update for ${state.roomCode}:\n- Open tasks: ${state.tasks.filter(t => t.status !== 'done').length}\n- Done tasks: ${state.tasks.filter(t => t.status === 'done').length}\n- Shared files: ${Object.keys(state.files).join(', ')}\n\nTip: For live AI responses on GitHub Pages, add your free Gemini API key in Server & GitHub.`;
+      }
+
+      state.messages.push({ role: 'agent', author: 'Gemini Agent', text: reply, time: 'Now' });
+      logActivity('Gemini Agent', `Replied to: "${prompt}"`, 'agent');
+      btn.disabled = false;
+      btn.textContent = 'Send';
+      renderChat();
+      syncRoom();
+    }
+<!-- ... existing code ... -->
+      toast('GitHub settings saved for this session', 'success');
+    };
+
+    window.saveGeminiKey = function () {
+      const key = document.getElementById('gemini-api-key').value.trim();
+      state.geminiKey = key;
+      const badge = document.getElementById('gemini-status-badge');
+      badge.textContent = key ? 'Key Ready' : 'Optional';
+      badge.className = key
+        ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200';
+      toast(key ? 'Gemini API key saved for this session' : 'Gemini API key cleared', 'success');
+    };
+
+    // =========================================================================
+    // Global Workspace Search
+    // =========================================================================
+    window.runGlobalSearch = function (raw) {
+      const q = (raw || '').trim().toLowerCase();
+      const dd = document.getElementById('search-results-dropdown');
+      const clearBtn = document.getElementById('clear-search-btn');
+      if (!q) {
+        dd.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        return;
+      }
+      clearBtn.classList.remove('hidden');
+      const hits = [];
+
+      state.tasks.forEach(t => {
+        if (t.title.toLowerCase().includes(q) || (t.owner || '').toLowerCase().includes(q)) {
+          hits.push({ type: 'Task', title: t.title, sub: `${t.status.toUpperCase()} • ${t.owner || 'Raj'}`, action: "switchTab('workspace');clearGlobalSearch();" });
+        }
+      });
+      Object.keys(state.files).forEach(name => {
+        const f = state.files[name];
+        if (name.toLowerCase().includes(q) || (f.content || '').toLowerCase().includes(q)) {
+          hits.push({ type: 'File', title: name, sub: `Edited by ${f.updatedBy || 'Raj'}`, action: `selectFile('${name.replace(/'/g, "\\'")}');switchTab('files');clearGlobalSearch();` });
+        }
+      });
+      state.messages.forEach(m => {
+        if ((m.text || '').toLowerCase().includes(q)) {
+          hits.push({ type: 'Chat', title: m.text.slice(0, 60) + (m.text.length > 60 ? '...' : ''), sub: m.author, action: "switchTab('workspace');clearGlobalSearch();" });
+        }
+      });
+      state.activity.forEach(a => {
+        if ((a.text || '').toLowerCase().includes(q)) {
+          hits.push({ type: 'Activity', title: a.text, sub: `${a.actor} • ${a.time}`, action: "switchTab('settings');clearGlobalSearch();" });
+        }
+      });
+
+      if (!hits.length) {
+        dd.innerHTML = `<div class="p-3 text-xs text-slate-400 text-center">No matches for "${escapeHtml(raw)}"</div>`;
+      } else {
+        dd.innerHTML = hits.slice(0, 12).map(h => `
+          <button onclick="${h.action}" class="w-full text-left px-3 py-2 rounded-xl hover:bg-indigo-50 transition flex items-start gap-2">
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0 mt-0.5">${h.type}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-slate-800 truncate">${escapeHtml(h.title)}</div>
+              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(h.sub)}</div>
+            </div>
+          </button>
+        `).join('');
+      }
+      dd.classList.remove('hidden');
+    };
+
+    window.clearGlobalSearch = function () {
+      const input = document.getElementById('global-search');
+      if (input) input.value = '';
+      document.getElementById('search-results-dropdown').classList.add('hidden');
+      document.getElementById('clear-search-btn').classList.add('hidden');
+    };
+
+    window.testGithubConnection = async function () {
+<!-- ... existing code ... -->
